@@ -16,12 +16,26 @@ st.set_page_config(
 st.markdown("""
 <style>
 .stApp {
-    background:
-    linear-gradient(rgba(0,40,0,0.65), rgba(0,40,0,0.65)),
-    url("https://images.unsplash.com/photo-1500382017468-9049fed747ef");
-    background-size: cover;
-    background-position: center;
-    background-attachment: fixed;
+    background: transparent !important;
+}
+
+video.farm-background {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: -2;
+    filter: brightness(0.60);
+}
+
+.farm-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 25, 5, 0.30);
+    z-index: -1;
+    pointer-events: none;
 }
 
 h1, h2, h3, p, label {
@@ -29,7 +43,7 @@ h1, h2, h3, p, label {
 }
 
 div[data-testid="stAlert"] {
-    background-color: #ffffff;
+    background-color: white;
 }
 
 div[data-testid="stAlert"] p,
@@ -44,8 +58,12 @@ div.stButton > button {
     border: none;
 }
 </style>
-""", unsafe_allow_html=True)
 
+<video class="farm-background" autoplay muted loop playsinline>
+    <source src="https://raw.githubusercontent.com/Varund5/Smart-Crop-Recommendation/main/farm_background.mp4" type="video/mp4">
+</video>
+<div class="farm-overlay"></div>
+""", unsafe_allow_html=True)
 
 # Supabase connection
 supabase = create_client(
