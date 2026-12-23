@@ -12,6 +12,7 @@ st.set_page_config(
 )
 
 # Background styling
+
 st.markdown("""
 <style>
 .stApp {
@@ -22,12 +23,20 @@ st.markdown("""
     background-position: center;
     background-attachment: fixed;
 }
+
 h1, h2, h3, p, label {
-    color: white !important;
+    color: white;
 }
-.stTextInput label, .stNumberInput label {
-    color: white !important;
+
+div[data-testid="stAlert"] {
+    background-color: #ffffff;
 }
+
+div[data-testid="stAlert"] p,
+div[data-testid="stAlert"] div {
+    color: #14532d !important;
+}
+
 div.stButton > button {
     background-color: #238636;
     color: white;
@@ -36,6 +45,7 @@ div.stButton > button {
 }
 </style>
 """, unsafe_allow_html=True)
+
 
 # Supabase connection
 supabase = create_client(
