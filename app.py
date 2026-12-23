@@ -60,7 +60,7 @@ div.stButton > button {
 </style>
 
 <video class="farm-background" autoplay muted loop playsinline>
-    <source src="https://raw.githubusercontent.com/Varund5/Smart-Crop-Recommendation/main/farm_background.mp4" type="video/mp4">
+    <source src="https://raw.githubusercontent.com/Varund5/Smart-Crop-Recommendation/main/crop.mp4" type="video/mp4">
 </video>
 <div class="farm-overlay"></div>
 """, unsafe_allow_html=True)
