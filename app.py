@@ -40,8 +40,6 @@ video.farm-background {
     pointer-events: none;
 }
 
-/* Main heading */
-
 .hero {
     text-align: center;
     padding: 35px 20px 25px;
@@ -84,13 +82,9 @@ video.farm-background {
     border-radius: 5px;
 }
 
-/* Text styling */
-
 h2, h3, label {
     color: white !important;
 }
-
-/* Input fields */
 
 div[data-baseweb="input"] input {
     background-color: rgba(255,255,255,0.95);
@@ -100,8 +94,6 @@ div[data-baseweb="input"] input {
 div[data-baseweb="input"] {
     border-radius: 8px;
 }
-
-/* Buttons */
 
 div.stButton > button {
     background-color: #238636;
@@ -118,13 +110,9 @@ div.stButton > button:hover {
     color: white;
 }
 
-/* Tabs */
-
 button[data-baseweb="tab"] {
     color: white;
 }
-
-/* Messages */
 
 div[data-testid="stAlert"] {
     background-color: white;
@@ -280,7 +268,7 @@ if st.session_state.user is None:
                     st.error("Registration failed. Please check your details.")
 
 
-# ---------------- CROP RECOMMENDATION ----------------
+# ---------------- LOGGED-IN APPLICATION ----------------
 
 else:
 
@@ -295,7 +283,11 @@ else:
             st.session_state.user = None
             st.rerun()
 
-    st.subheader("Enter Soil and Weather Details")
+    # ---------------- CROP RECOMMENDATION ----------------
+
+    st.subheader("🌾 Crop Recommendation")
+
+    st.write("Enter your soil and weather details.")
 
     N = st.number_input("Nitrogen (N)", 0, 200, 90)
 
@@ -341,6 +333,82 @@ else:
                 "Recommended Crop: " + prediction[0].upper()
             )
 
-        except Exception:
+        except Exception as e:
 
             st.error("Prediction failed. Please try again.")
+            st.error(str(e))
+
+    # ---------------- SOIL ANALYSIS ----------------
+
+    st.divider()
+
+    st.subheader("🌱 Soil Analysis")
+
+    st.write(
+        "Understand your soil nutrient values "
+        "and soil pH."
+    )
+
+    if st.button("Analyse My Soil"):
+
+        st.markdown("### Soil Nutrient Report")
+
+        col1, col2, col3 = st.columns(3)
+
+        with col1:
+            st.metric("Nitrogen (N)", N)
+
+        with col2:
+            st.metric("Phosphorus (P)", P)
+
+        with col3:
+            st.metric("Potassium (K)", K)
+
+        st.markdown("### Nutrient Information")
+
+        st.write(
+            f"**Nitrogen: {N}** – Supports leaf growth "
+            "and healthy plant development."
+        )
+
+        st.write(
+            f"**Phosphorus: {P}** – Supports root "
+            "development, flowering and fruit formation."
+        )
+
+        st.write(
+            f"**Potassium: {K}** – Helps plants regulate "
+            "water and maintain overall health."
+        )
+
+        st.markdown("### Soil pH Analysis")
+
+        st.metric("Your Soil pH", ph)
+
+        if ph < 5.5:
+
+            st.warning(
+                "Your soil is acidic. Some crops may have "
+                "difficulty absorbing nutrients."
+            )
+
+        elif ph <= 7.5:
+
+            st.success(
+                "Your soil pH is near neutral, a range "
+                "suitable for many crops."
+            )
+
+        else:
+
+            st.warning(
+                "Your soil is alkaline. Nutrient availability "
+                "may be affected for some crops."
+            )
+
+        st.info(
+            "Note: NPK interpretation depends on soil-test "
+            "units, local soil standards and crop requirements. "
+            "Use a laboratory soil test for precise fertility advice."
+        )
+
