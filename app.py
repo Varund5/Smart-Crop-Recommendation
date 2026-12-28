@@ -2,7 +2,6 @@
 import streamlit as st
 import pandas as pd
 import joblib
-import os
 from supabase import create_client
 
 # --------------------------------------------------
@@ -16,7 +15,7 @@ st.set_page_config(
 )
 
 # --------------------------------------------------
-# BACKGROUND AND DESIGN
+# DESIGN AND BACKGROUND
 # --------------------------------------------------
 
 st.markdown("""
@@ -25,6 +24,7 @@ st.markdown("""
     background: transparent !important;
 }
 
+/* Background video */
 video.farm-background {
     position: fixed;
     top: 0;
@@ -33,41 +33,46 @@ video.farm-background {
     height: 100%;
     object-fit: cover;
     z-index: -2;
-    filter: brightness(0.60);
+    filter: brightness(0.55);
 }
 
 .farm-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 25, 5, 0.45);
+    background: rgba(0, 20, 5, 0.55);
     z-index: -1;
     pointer-events: none;
 }
 
-h1, h2, h3, label, p {
+/* General text */
+h1, h2, h3, h4, p, label,
+.stMarkdown, .stMarkdown p,
+.stMarkdown li, .stMarkdown strong {
     color: white !important;
 }
 
+/* Hero section */
 .hero {
     text-align: center;
     padding: 30px;
     margin-bottom: 25px;
-    background: rgba(0, 30, 10, 0.65);
+    background: rgba(0, 0, 0, 0.75);
     border-radius: 20px;
 }
 
 .hero h1 {
-    color: white;
+    color: white !important;
     font-size: 36px;
 }
 
 .hero p {
-    color: #e0eee0;
+    color: white !important;
 }
 
+/* Buttons */
 div.stButton > button {
     background-color: #238636;
-    color: white;
+    color: white !important;
     border-radius: 9px;
     border: none;
     font-weight: 600;
@@ -75,18 +80,70 @@ div.stButton > button {
     width: 100%;
 }
 
-div.stButton > button:hover {
-    background-color: #176b2b;
-    color: white;
+div.stButton > button p {
+    color: white !important;
 }
 
+div.stButton > button:hover {
+    background-color: #176b2b;
+    color: white !important;
+}
+
+/* Alert boxes: black background, white text */
 div[data-testid="stAlert"] {
-    background-color: white;
+    background-color: #000000 !important;
+    border: 1px solid #777777 !important;
+    border-radius: 10px;
 }
 
 div[data-testid="stAlert"] p,
-div[data-testid="stAlert"] div {
-    color: #14532d !important;
+div[data-testid="stAlert"] span,
+div[data-testid="stAlert"] div,
+div[data-testid="stAlert"] strong {
+    color: #ffffff !important;
+}
+
+/* Metric cards */
+div[data-testid="stMetric"] {
+    background-color: rgba(0, 0, 0, 0.85);
+    padding: 15px;
+    border-radius: 10px;
+}
+
+div[data-testid="stMetric"] label,
+div[data-testid="stMetric"] div,
+div[data-testid="stMetric"] p {
+    color: white !important;
+}
+
+/* Input labels */
+.stTextInput label,
+.stNumberInput label,
+.stSelectbox label,
+.stFileUploader label {
+    color: white !important;
+}
+
+/* Input fields */
+.stTextInput input,
+.stNumberInput input {
+    color: black !important;
+    background-color: white !important;
+}
+
+/* Select boxes */
+.stSelectbox div[data-baseweb="select"] {
+    color: black !important;
+}
+
+/* Dataframes */
+.stDataFrame {
+    background-color: white !important;
+}
+
+/* Captions */
+.stCaption, .stCaption p {
+    color: white !important;
 }
 </style>
 
@@ -181,15 +238,18 @@ if st.session_state.user is None:
         st.subheader("Create Your Account")
 
         name = st.text_input("Full Name", key="signup_name")
+
         new_email = st.text_input(
             "Email Address",
             key="signup_email"
         )
+
         new_password = st.text_input(
             "Create Password",
             type="password",
             key="signup_password"
         )
+
         confirm_password = st.text_input(
             "Confirm Password",
             type="password",
@@ -279,20 +339,14 @@ else:
                 title, page = features[i]
                 st.subheader(title)
 
-                if st.button(
-                    "Open " + page,
-                    key="feature_" + str(i)
-                ):
+                if st.button("Open " + page, key="feature_" + str(i)):
                     open_page(page)
 
             with col2:
                 title, page = features[i + 1]
                 st.subheader(title)
 
-                if st.button(
-                    "Open " + page,
-                    key="feature_" + str(i + 1)
-                ):
+                if st.button("Open " + page, key="feature_" + str(i + 1)):
                     open_page(page)
 
     # ==============================================
@@ -531,6 +585,7 @@ else:
         )
 
         st.write("Weather information useful for farming:")
+
         st.write("""
         - Temperature
         - Rainfall forecast
@@ -600,9 +655,7 @@ else:
             ]
         )
 
-        market = st.text_input(
-            "Enter Market Name"
-        )
+        market = st.text_input("Enter Market Name")
 
         price = st.number_input(
             "Enter price per quintal (₹)",
@@ -621,7 +674,11 @@ else:
             else:
                 st.success("Crop: " + crop)
                 st.write("Market: " + market)
-                st.metric("Entered Price", f"₹{price:,.2f} / quintal")
+
+                st.metric(
+                    "Entered Price",
+                    f"₹{price:,.2f} / quintal"
+                )
 
                 st.info(
                     "This is a user-entered price, not a live market quote. "
