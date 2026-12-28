@@ -3,6 +3,7 @@ import streamlit as st
 import pandas as pd
 import joblib
 import json
+import re
 from urllib.request import urlopen
 from urllib.parse import urlencode
 from supabase import create_client
@@ -18,17 +19,141 @@ st.set_page_config(
 )
 
 # ==================================================
-# WEATHER API FUNCTIONS
+# INDIA STATES
 # ==================================================
 
-@st.cache_data(ttl=1800)
-def search_city(city, country):
+INDIAN_STATES = [
+    "Andhra Pradesh",
+    "Arunachal Pradesh",
+    "Assam",
+    "Bihar",
+    "Chhattisgarh",
+    "Goa",
+    "Gujarat",
+    "Haryana",
+    "Himachal Pradesh",
+    "Jharkhand",
+    "Karnataka",
+    "Kerala",
+    "Madhya Pradesh",
+    "Maharashtra",
+    "Manipur",
+    "Meghalaya",
+    "Mizoram",
+    "Nagaland",
+    "Odisha",
+    "Punjab",
+    "Rajasthan",
+    "Sikkim",
+    "Tamil Nadu",
+    "Telangana",
+    "Tripura",
+    "Uttar Pradesh",
+    "Uttarakhand",
+    "West Bengal"
+]
+
+
+def normalize_name(name):
+    """Normalize names for matching."""
+    return re.sub(
+        r"[^a-z]",
+        "",
+        str(name).lower()
+    )
+
+
+# ==================================================
+# LGD STATE AND DISTRICT API
+# ==================================================
+
+@st.cache_data(ttl=86400)
+def get_indian_states():
+    url = "https://api.dharun.dev/v1/lgd/states"
+
+    with urlopen(url, timeout=20) as response:
+        data = json.loads(response.read().decode("utf-8"))
+
+    records = data.get("data", [])
+
+    state_codes = {}
+
+    for item in records:
+        state_name = (
+            item.get("state_name_english")
+            or item.get("stateNameEnglish")
+            or item.get("name")
+        )
+
+        state_code = (
+            item.get("state_code")
+            or item.get("stateCode")
+            or item.get("code")
+        )
+
+        if state_name and state_code:
+            state_codes[normalize_name(state_name)] = str(state_code)
+
+    return state_codes
+
+
+@st.cache_data(ttl=86400)
+def get_districts(state_code):
+    url = (
+        "https://api.dharun.dev/v1/lgd/districts?"
+        + urlencode({"state": state_code})
+    )
+
+    with urlopen(url, timeout=20) as response:
+        data = json.loads(response.read().decode("utf-8"))
+
+    records = data.get("data", [])
+
+    districts = []
+
+    for item in records:
+        district_name = (
+            item.get("district_name_english")
+            or item.get("districtNameEnglish")
+            or item.get("district_name")
+            or item.get("name")
+        )
+
+        if district_name:
+            districts.append(str(district_name))
+
+    return sorted(set(districts))
+
+
+# ==================================================
+# WEATHER LOCATION SEARCH
+# ==================================================
+
+STATE_ALIASES = {
+    "andhrapradesh": ["andhra pradesh"],
+    "arunachalpradesh": ["arunachal pradesh"],
+    "chhattisgarh": ["chhattisgarh"],
+    "madhyapradesh": ["madhya pradesh"],
+    "tamilnadu": ["tamil nadu"],
+    "uttarpradesh": ["uttar pradesh"],
+    "uttarakhand": ["uttarakhand", "uttaranchal"],
+    "westbengal": ["west bengal"],
+    "telangana": ["telangana"],
+    "odisha": ["odisha", "orissa"]
+}
+
+
+@st.cache_data(ttl=3600)
+def search_indian_district(district, state):
+
+    search_name = district + ", " + state + ", India"
 
     params = {
-        "name": city,
-        "count": 5,
+        "name": search_name,
+        "count": 20,
         "language": "en",
-        "format": "json"
+        "format": "json",
+        "countryCode": "IN"
     }
 
     url = (
@@ -36,22 +161,49 @@ def search_city(city, country):
         + urlencode(params)
     )
 
-    with urlopen(url, timeout=15) as response:
+    with urlopen(url, timeout=20) as response:
         data = json.loads(response.read().decode("utf-8"))
 
     results = data.get("results", [])
 
-    if country:
-        filtered = [
-            item for item in results
-            if country.lower() in item.get("country", "").lower()
-        ]
+    selected_state = normalize_name(state)
 
-        if filtered:
-            results = filtered
+    allowed_aliases = STATE_ALIASES.get(
+        selected_state,
+        [state.lower()]
+    )
 
-    return results
+    verified_results = []
 
+    for item in results:
+
+        country_code = item.get("country_code", "").upper()
+
+        if country_code != "IN":
+            continue
+
+        admin1 = normalize_name(item.get("admin1", ""))
+
+        if admin1 not in [
+            normalize_name(alias)
+            for alias in allowed_aliases
+        ]:
+            continue
+
+        result_name = normalize_name(item.get("name", ""))
+
+        requested_district = normalize_name(district)
+
+        # Accept an exact district name match.
+        if result_name == requested_district:
+            verified_results.append(item)
+
+    return verified_results
+
+
+# ==================================================
+# WEATHER FORECAST API
+# ==================================================
 
 @st.cache_data(ttl=1800)
 def get_weather(latitude, longitude):
@@ -84,7 +236,7 @@ def get_weather(latitude, longitude):
         + urlencode(params)
     )
 
-    with urlopen(url, timeout=20) as response:
+    with urlopen(url, timeout=25) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
@@ -121,7 +273,10 @@ def weather_description(code):
         99: "Thunderstorm with heavy hail"
     }
 
-    return descriptions.get(code, "Weather information unavailable")
+    return descriptions.get(
+        int(code),
+        "Weather information unavailable"
+    )
 
 
 # ==================================================
@@ -196,8 +351,6 @@ div.stButton > button:hover {
     color: white !important;
 }
 
-/* BLACK ALERT BOXES AND WHITE TEXT */
-
 div[data-testid="stAlert"] {
     background-color: #000000 !important;
     border: 1px solid #777777 !important;
@@ -211,8 +364,6 @@ div[data-testid="stAlert"] strong {
     color: #ffffff !important;
 }
 
-/* METRIC CARDS */
-
 div[data-testid="stMetric"] {
     background-color: rgba(0, 0, 0, 0.85);
     padding: 15px;
@@ -224,8 +375,6 @@ div[data-testid="stMetric"] div,
 div[data-testid="stMetric"] p {
     color: white !important;
 }
-
-/* INPUTS */
 
 .stTextInput label,
 .stNumberInput label,
@@ -287,13 +436,11 @@ if "page" not in st.session_state:
 
 
 def open_page(page_name):
-
     st.session_state.page = page_name
     st.rerun()
 
 
 def back_to_dashboard():
-
     open_page("Dashboard")
 
 
@@ -346,7 +493,6 @@ if st.session_state.user is None:
                 st.rerun()
 
             except Exception:
-
                 st.error("Invalid email or password.")
 
     with signup_tab:
@@ -375,15 +521,12 @@ if st.session_state.user is None:
         if st.button("Create Account", key="signup_button"):
 
             if not name or not new_email or not new_password:
-
                 st.warning("Please fill in all fields.")
 
             elif new_password != confirm_password:
-
                 st.error("Passwords do not match.")
 
             elif len(new_password) < 8:
-
                 st.error("Password must contain at least 8 characters.")
 
             else:
@@ -416,7 +559,6 @@ if st.session_state.user is None:
                         )
 
                 except Exception:
-
                     st.error("Registration failed. Check your details.")
 
 
@@ -439,7 +581,6 @@ else:
                 supabase.auth.sign_out()
 
             finally:
-
                 st.session_state.user = None
                 st.session_state.page = "Dashboard"
                 st.rerun()
@@ -452,7 +593,6 @@ else:
     if st.session_state.page == "Dashboard":
 
         st.title("Smart Agriculture Dashboard")
-
         st.write("Select a feature to continue.")
 
         features = [
@@ -471,27 +611,17 @@ else:
             with col1:
 
                 title, page = features[i]
-
                 st.subheader(title)
 
-                if st.button(
-                    "Open " + page,
-                    key="feature_" + str(i)
-                ):
-
+                if st.button("Open " + page, key="feature_" + str(i)):
                     open_page(page)
 
             with col2:
 
                 title, page = features[i + 1]
-
                 st.subheader(title)
 
-                if st.button(
-                    "Open " + page,
-                    key="feature_" + str(i + 1)
-                ):
-
+                if st.button("Open " + page, key="feature_" + str(i + 1)):
                     open_page(page)
 
 
@@ -505,7 +635,6 @@ else:
             back_to_dashboard()
 
         st.title("🌾 Crop Recommendation")
-
         st.write("Enter your soil and climate information.")
 
         N = st.number_input("Nitrogen (N)", 0, 200, 90)
@@ -549,7 +678,6 @@ else:
                 )
 
             except Exception as e:
-
                 st.error("Prediction failed: " + str(e))
 
 
@@ -563,7 +691,6 @@ else:
             back_to_dashboard()
 
         st.title("🧪 Soil Analysis")
-
         st.write("Enter the values from your soil test report.")
 
         soil_n = st.number_input("Nitrogen (N)", 0, 200, 50)
@@ -584,15 +711,12 @@ else:
             st.metric("Soil pH", soil_ph)
 
             if soil_ph < 5.5:
-
                 st.warning("Your soil is acidic.")
 
             elif soil_ph <= 7.5:
-
                 st.success("Your soil pH is near neutral.")
 
             else:
-
                 st.warning("Your soil is alkaline.")
 
             st.info(
@@ -662,43 +786,29 @@ else:
         if st.button("Generate Fertilizer Guidance"):
 
             st.subheader("Your Fertilizer Guidance")
-
             st.success("Selected crop: " + crop)
-
             st.info(crop_needs[crop])
 
             deficiencies = []
 
             if nitrogen == "Low":
-                deficiencies.append(
-                    ("Nitrogen", sources["Nitrogen"])
-                )
+                deficiencies.append(("Nitrogen", sources["Nitrogen"]))
 
             if phosphorus == "Low":
-                deficiencies.append(
-                    ("Phosphorus", sources["Phosphorus"])
-                )
+                deficiencies.append(("Phosphorus", sources["Phosphorus"]))
 
             if potassium == "Low":
-                deficiencies.append(
-                    ("Potassium", sources["Potassium"])
-                )
+                deficiencies.append(("Potassium", sources["Potassium"]))
 
             if deficiencies:
 
                 st.warning("Nutrients marked low:")
 
                 for nutrient, source in deficiencies:
-
-                    st.write(
-                        "**" + nutrient + ":** " + source
-                    )
+                    st.write("**" + nutrient + ":** " + source)
 
             else:
-
-                st.success(
-                    "No low nutrient levels were selected."
-                )
+                st.success("No low nutrient levels were selected.")
 
             st.subheader("Application Guidance")
 
@@ -717,7 +827,7 @@ else:
 
 
     # ==================================================
-    # WEATHER INSIGHTS - LIVE WEATHER
+    # WEATHER INSIGHTS
     # ==================================================
 
     elif st.session_state.page == "Weather Insights":
@@ -728,75 +838,110 @@ else:
         st.title("🌤️ Weather Insights")
 
         st.write(
-            "Check current weather and a 7-day forecast "
-            "for your farming location."
+            "Select any Indian state and district to check "
+            "current weather and a 7-day forecast."
         )
 
-        st.subheader("Enter Your Location")
+        st.subheader("Select Your Location")
 
-        col1, col2 = st.columns(2)
+        selected_state = st.selectbox(
+            "Select State",
+            INDIAN_STATES,
+            key="weather_state"
+        )
 
-        with col1:
+        # Load state codes from the LGD-based API.
+        try:
 
-            city = st.text_input(
-                "City or Village",
-                value="Hyderabad",
-                key="weather_city"
+            with st.spinner("Loading state information..."):
+                state_codes = get_indian_states()
+
+            selected_state_code = state_codes.get(
+                normalize_name(selected_state)
             )
 
-        with col2:
+            if not selected_state_code:
 
-            country = st.text_input(
-                "Country",
-                value="India",
-                key="weather_country"
+                st.error(
+                    "Unable to find this state's code in the "
+                    "district directory. Please try again later."
+                )
+
+                st.stop()
+
+            # Load districts belonging to selected state.
+            with st.spinner(
+                "Loading districts of " + selected_state + "..."
+            ):
+                districts = get_districts(selected_state_code)
+
+            if not districts:
+
+                st.error(
+                    "District list could not be loaded for "
+                    + selected_state
+                    + ". Please try again later."
+                )
+
+                st.stop()
+
+            selected_district = st.selectbox(
+                "Select District",
+                districts,
+                key="weather_district"
             )
 
-        if st.button("Get Live Weather"):
+            st.caption(
+                "State: "
+                + selected_state
+                + " | District: "
+                + selected_district
+            )
 
-            if not city.strip():
-
-                st.warning("Please enter a city or village name.")
-
-            else:
+            if st.button("Get Weather", key="get_district_weather"):
 
                 try:
 
-                    with st.spinner("Finding your location..."):
+                    with st.spinner("Verifying district location..."):
 
-                        locations = search_city(
-                            city.strip(),
-                            country.strip()
+                        locations = search_indian_district(
+                            selected_district,
+                            selected_state
                         )
 
                     if not locations:
 
                         st.error(
-                            "Location not found. Check the spelling "
-                            "or try another nearby city."
+                            "Weather location could not be verified "
+                            "for "
+                            + selected_district
+                            + ", "
+                            + selected_state
+                            + ". Try again later or check the district name."
                         )
 
                     else:
 
-                        # Use the best matching location
+                        # Exact district and state match only.
                         selected_location = locations[0]
 
                         latitude = selected_location["latitude"]
                         longitude = selected_location["longitude"]
 
-                        location_name = selected_location["name"]
-                        location_country = selected_location.get(
-                            "country", ""
+                        location_name = selected_location.get(
+                            "name",
+                            selected_district
                         )
 
                         st.success(
-                            "Location found: "
+                            "Verified location: "
                             + location_name
                             + ", "
-                            + location_country
+                            + selected_state
+                            + ", India"
                         )
 
-                        with st.spinner("Fetching live weather..."):
+                        with st.spinner("Fetching weather forecast..."):
 
                             weather = get_weather(
                                 latitude,
@@ -808,7 +953,8 @@ else:
                         st.subheader("Current Weather")
 
                         st.caption(
-                            "Updated: " + current["time"]
+                            "Weather model update: "
+                            + str(current["time"])
                         )
 
                         code = current["weather_code"]
@@ -886,6 +1032,8 @@ else:
                             hide_index=True
                         )
 
+                        # FARMING INFORMATION
+
                         st.subheader("Farming Weather Information")
 
                         rain_today = daily["precipitation_sum"][0]
@@ -895,14 +1043,16 @@ else:
 
                             st.info(
                                 "Rain is forecast for today. "
-                                "Check field drainage and avoid unnecessary irrigation."
+                                "Check field drainage and avoid "
+                                "unnecessary irrigation."
                             )
 
                         else:
 
                             st.info(
                                 "Significant rainfall is not forecast "
-                                "for today. Check soil moisture before irrigation."
+                                "for today. Check soil moisture "
+                                "before irrigation."
                             )
 
                         if max_temp >= 35:
@@ -915,13 +1065,15 @@ else:
                         else:
 
                             st.success(
-                                "No high-temperature warning from today's "
-                                "forecast threshold."
+                                "No high-temperature warning from "
+                                "today's forecast threshold."
                             )
 
                         st.caption(
-                            "Weather data provided by Open-Meteo. "
-                            "Forecasts are estimates, not agricultural guarantees."
+                            "District weather is an estimate based on "
+                            "the forecast grid near the district location. "
+                            "Actual local weather may vary. Data provided "
+                            "by Open-Meteo."
                         )
 
                 except Exception as e:
@@ -932,6 +1084,14 @@ else:
                     )
 
                     st.caption(str(e))
+
+        except Exception as e:
+
+            st.error(
+                "Unable to load Indian state and district information."
+            )
+
+            st.caption(str(e))
 
 
     # ==================================================
@@ -945,9 +1105,7 @@ else:
 
         st.title("🍃 Plant Disease Detection")
 
-        st.write(
-            "Upload a clear image of a plant leaf."
-        )
+        st.write("Upload a clear image of a plant leaf.")
 
         uploaded_image = st.file_uploader(
             "Upload Leaf Image",
@@ -1008,17 +1166,14 @@ else:
         if st.button("Calculate Crop Value"):
 
             if not market:
-
                 st.warning("Please enter a market name.")
 
             elif price <= 0:
-
                 st.warning("Please enter a valid price.")
 
             else:
 
                 st.success("Crop: " + crop)
-
                 st.write("Market: " + market)
 
                 st.metric(
