@@ -253,6 +253,23 @@ def search_indian_district(district, state):
         )
     )
 
+    # FALLBACK FOR RAJANNA SIRCILLA
+    # Sircilla is the official district headquarters.
+    # Use its published headquarters coordinates if Open-Meteo
+    # does not return an exact district match.
+
+    if not verified_results and requested_state == "telangana":
+        if requested_district in {"rajannasircilla", "sircilla"}:
+
+            verified_results.append({
+                "name": "Sircilla (Rajanna Sircilla district headquarters)",
+                "latitude": 18.38,
+                "longitude": 78.83,
+                "country_code": "IN",
+                "admin1": "Telangana",
+                "feature_code": "PPLA"
+            })
+
     return verified_results
 
 
@@ -957,7 +974,6 @@ else:
 
                     else:
 
-                        # Exact district and state match only.
                         selected_location = locations[0]
 
                         latitude = selected_location["latitude"]
