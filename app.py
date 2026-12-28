@@ -4,7 +4,7 @@ import pandas as pd
 import joblib
 import json
 import re
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from urllib.parse import urlencode
 from supabase import create_client
 
@@ -64,65 +64,105 @@ def normalize_name(name):
 
 
 # ==================================================
-# LGD STATE AND DISTRICT API
+# INDIAN STATE AND DISTRICT DIRECTORY
 # ==================================================
 
 @st.cache_data(ttl=86400)
-def get_indian_states():
-    url = "https://api.dharun.dev/v1/lgd/states"
-
-    with urlopen(url, timeout=20) as response:
-        data = json.loads(response.read().decode("utf-8"))
-
-    records = data.get("data", [])
-
-    state_codes = {}
-
-    for item in records:
-        state_name = (
-            item.get("state_name_english")
-            or item.get("stateNameEnglish")
-            or item.get("name")
-        )
-
-        state_code = (
-            item.get("state_code")
-            or item.get("stateCode")
-            or item.get("code")
-        )
-
-        if state_name and state_code:
-            state_codes[normalize_name(state_name)] = str(state_code)
-
-    return state_codes
-
-
-@st.cache_data(ttl=86400)
-def get_districts(state_code):
+def get_state_district_data():
+    """
+    Load the Indian state/district directory from a public static
+    JSON file. This replaces the blocked LGD API.
+    """
     url = (
-        "https://api.dharun.dev/v1/lgd/districts?"
-        + urlencode({"state": state_code})
+        "https://raw.githubusercontent.com/"
+        "codingmation/indian-states-districts/main/data/"
+        "india_states_districts.min.json"
     )
 
-    with urlopen(url, timeout=20) as response:
-        data = json.loads(response.read().decode("utf-8"))
+    request = Request(
+        url,
+        headers={"User-Agent": "SmartCropRecommendation/1.0"}
+    )
 
-    records = data.get("data", [])
+    with urlopen(request, timeout=25) as response:
+        payload = json.loads(response.read().decode("utf-8"))
 
-    districts = []
+    records = payload.get("states", []) if isinstance(payload, dict) else payload
 
-    for item in records:
-        district_name = (
-            item.get("district_name_english")
-            or item.get("districtNameEnglish")
-            or item.get("district_name")
-            or item.get("name")
+    if not isinstance(records, list):
+        raise ValueError("The state directory has an unexpected format.")
+
+    wanted_states = {
+        normalize_name(name): name
+        for name in INDIAN_STATES
+    }
+
+    directory = {}
+
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+
+        state_name = (
+            record.get("name")
+            or record.get("state")
+            or record.get("stateName")
+            or record.get("state_name")
         )
 
-        if district_name:
-            districts.append(str(district_name))
+        if not state_name:
+            continue
 
-    return sorted(set(districts))
+        normalized_state = normalize_name(state_name)
+
+        if normalized_state not in wanted_states:
+            continue
+
+        raw_districts = (
+            record.get("districts")
+            or record.get("district")
+            or []
+        )
+
+        district_names = []
+
+        for district in raw_districts:
+
+            if isinstance(district, str):
+                district_name = district
+
+            elif isinstance(district, dict):
+                district_name = (
+                    district.get("name")
+                    or district.get("district")
+                    or district.get("districtName")
+                    or district.get("district_name")
+                )
+
+            else:
+                district_name = None
+
+            if district_name:
+                district_names.append(str(district_name).strip())
+
+        if district_names:
+            directory[wanted_states[normalized_state]] = sorted(
+                set(district_names),
+                key=str.casefold
+            )
+
+    missing_states = [
+        state for state in INDIAN_STATES
+        if state not in directory
+    ]
+
+    if missing_states:
+        raise ValueError(
+            "District directory is missing: "
+            + ", ".join(missing_states)
+        )
+
+    return directory
 
 
 # ==================================================
@@ -145,12 +185,13 @@ STATE_ALIASES = {
 
 @st.cache_data(ttl=3600)
 def search_indian_district(district, state):
-
-    search_name = district + ", " + state + ", India"
-
+    """
+    Search the district name in India and accept only exact district
+    and state matches. Never fall back to a result in another country.
+    """
     params = {
-        "name": search_name,
-        "count": 20,
+        "name": district,
+        "count": 100,
         "language": "en",
         "format": "json",
         "countryCode": "IN"
@@ -161,42 +202,56 @@ def search_indian_district(district, state):
         + urlencode(params)
     )
 
-    with urlopen(url, timeout=20) as response:
+    request = Request(
+        url,
+        headers={"User-Agent": "SmartCropRecommendation/1.0"}
+    )
+
+    with urlopen(request, timeout=20) as response:
         data = json.loads(response.read().decode("utf-8"))
 
     results = data.get("results", [])
 
-    selected_state = normalize_name(state)
+    requested_state = normalize_name(state)
+    requested_district = normalize_name(district)
 
     allowed_aliases = STATE_ALIASES.get(
-        selected_state,
-        [state.lower()]
+        requested_state,
+        [state]
     )
+
+    allowed_states = {
+        normalize_name(alias)
+        for alias in allowed_aliases
+    }
+
+    allowed_states.add(requested_state)
 
     verified_results = []
 
     for item in results:
 
-        country_code = item.get("country_code", "").upper()
-
-        if country_code != "IN":
-            continue
-
-        admin1 = normalize_name(item.get("admin1", ""))
-
-        if admin1 not in [
-            normalize_name(alias)
-            for alias in allowed_aliases
-        ]:
+        if item.get("country_code", "").upper() != "IN":
             continue
 
         result_name = normalize_name(item.get("name", ""))
+        admin1 = normalize_name(item.get("admin1", ""))
 
-        requested_district = normalize_name(district)
+        if result_name != requested_district:
+            continue
 
-        # Accept an exact district name match.
-        if result_name == requested_district:
-            verified_results.append(item)
+        if admin1 not in allowed_states:
+            continue
+
+        verified_results.append(item)
+
+    # Prefer a district-level result where Open-Meteo provides one.
+    verified_results.sort(
+        key=lambda item: (
+            0 if str(item.get("feature_code", "")).startswith("ADM") else 1,
+            -int(item.get("population") or 0)
+        )
+    )
 
     return verified_results
 
@@ -850,45 +905,25 @@ else:
             key="weather_state"
         )
 
-        # Load state codes from the LGD-based API.
+        # Load all state/district names from one static JSON directory.
         try:
 
-            with st.spinner("Loading state information..."):
-                state_codes = get_indian_states()
+            with st.spinner("Loading Indian state and district directory..."):
+                state_district_data = get_state_district_data()
 
-            selected_state_code = state_codes.get(
-                normalize_name(selected_state)
-            )
-
-            if not selected_state_code:
-
-                st.error(
-                    "Unable to find this state's code in the "
-                    "district directory. Please try again later."
-                )
-
-                st.stop()
-
-            # Load districts belonging to selected state.
-            with st.spinner(
-                "Loading districts of " + selected_state + "..."
-            ):
-                districts = get_districts(selected_state_code)
+            districts = state_district_data.get(selected_state, [])
 
             if not districts:
 
                 st.error(
-                    "District list could not be loaded for "
-                    + selected_state
-                    + ". Please try again later."
+                    "No districts were found for " + selected_state + "."
                 )
-
                 st.stop()
 
             selected_district = st.selectbox(
                 "Select District",
                 districts,
-                key="weather_district"
+                key="weather_district_" + normalize_name(selected_state)
             )
 
             st.caption(
