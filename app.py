@@ -2,17 +2,22 @@
 import streamlit as st
 import pandas as pd
 import joblib
+import os
 from supabase import create_client
 
-# ---------------- PAGE CONFIGURATION ----------------
+# --------------------------------------------------
+# PAGE CONFIGURATION
+# --------------------------------------------------
 
 st.set_page_config(
-    page_title="SmartFarm",
+    page_title="Smart Crop Recommendation",
     page_icon="🌱",
     layout="wide"
 )
 
-# ---------------- DESIGN ----------------
+# --------------------------------------------------
+# BACKGROUND AND DESIGN
+# --------------------------------------------------
 
 st.markdown("""
 <style>
@@ -28,24 +33,27 @@ video.farm-background {
     height: 100%;
     object-fit: cover;
     z-index: -2;
-    filter: brightness(0.55);
+    filter: brightness(0.60);
 }
 
 .farm-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 25, 5, 0.48);
+    background: rgba(0, 25, 5, 0.45);
     z-index: -1;
     pointer-events: none;
 }
 
+h1, h2, h3, label, p {
+    color: white !important;
+}
+
 .hero {
     text-align: center;
-    padding: 30px 20px;
-    margin: 15px 0 30px;
+    padding: 30px;
+    margin-bottom: 25px;
     background: rgba(0, 30, 10, 0.65);
-    border: 1px solid rgba(255,255,255,0.2);
-    border-radius: 18px;
+    border-radius: 20px;
 }
 
 .hero h1 {
@@ -55,20 +63,6 @@ video.farm-background {
 
 .hero p {
     color: #e0eee0;
-    font-size: 16px;
-}
-
-h1, h2, h3, label {
-    color: white !important;
-}
-
-p, li {
-    color: white;
-}
-
-div[data-baseweb="input"] input {
-    background-color: white;
-    color: #173b20;
 }
 
 div.stButton > button {
@@ -86,23 +80,6 @@ div.stButton > button:hover {
     color: white;
 }
 
-.feature-card {
-    background: rgba(0, 35, 12, 0.78);
-    padding: 20px;
-    border-radius: 14px;
-    border: 1px solid rgba(255,255,255,0.2);
-    min-height: 190px;
-}
-
-.feature-card h3 {
-    color: #b9edb9 !important;
-}
-
-.feature-card p {
-    color: white;
-    font-size: 14px;
-}
-
 div[data-testid="stAlert"] {
     background-color: white;
 }
@@ -111,26 +88,30 @@ div[data-testid="stAlert"] p,
 div[data-testid="stAlert"] div {
     color: #14532d !important;
 }
-
 </style>
 
 <video class="farm-background" autoplay muted loop playsinline>
-    <source src="https://raw.githubusercontent.com/Varund5/Smart-Crop-Recommendation/main/crop.mp4" type="video/mp4">
+<source src="https://raw.githubusercontent.com/Varund5/Smart-Crop-Recommendation/main/crop.mp4" type="video/mp4">
 </video>
-
 <div class="farm-overlay"></div>
 """, unsafe_allow_html=True)
 
+# --------------------------------------------------
+# SUPABASE CONNECTION
+# --------------------------------------------------
 
-# ---------------- SUPABASE CONNECTION ----------------
+try:
+    supabase = create_client(
+        st.secrets["SUPABASE_URL"],
+        st.secrets["SUPABASE_KEY"]
+    )
+except Exception:
+    st.error("Supabase connection failed. Check Streamlit Secrets.")
+    st.stop()
 
-supabase = create_client(
-    st.secrets["SUPABASE_URL"],
-    st.secrets["SUPABASE_KEY"]
-)
-
-
-# ---------------- SESSION STATE ----------------
+# --------------------------------------------------
+# SESSION STATE
+# --------------------------------------------------
 
 if "user" not in st.session_state:
     st.session_state.user = None
@@ -148,16 +129,23 @@ def back_to_dashboard():
     open_page("Dashboard")
 
 
-# ---------------- LOGIN AND REGISTRATION ----------------
+# --------------------------------------------------
+# MAIN HEADING
+# --------------------------------------------------
+
+st.markdown("""
+<div class="hero">
+    <h1>🌱 Smart Crop Recommendation</h1>
+    <p>Grow smarter. Choose better. Farm sustainably.</p>
+    <p>INTELLIGENT AGRICULTURE</p>
+</div>
+""", unsafe_allow_html=True)
+
+# --------------------------------------------------
+# LOGIN AND REGISTRATION
+# --------------------------------------------------
 
 if st.session_state.user is None:
-
-    st.markdown("""
-    <div class="hero">
-        <h1>🌱 Smart Crop Recommendation</h1>
-        <p>Grow smarter. Choose better. Farm sustainably.</p>
-    </div>
-    """, unsafe_allow_html=True)
 
     login_tab, signup_tab = st.tabs(["Login", "Register"])
 
@@ -166,14 +154,13 @@ if st.session_state.user is None:
         st.subheader("Welcome Back")
 
         email = st.text_input("Email", key="login_email")
-
         password = st.text_input(
             "Password",
             type="password",
             key="login_password"
         )
 
-        if st.button("Login"):
+        if st.button("Login", key="login_button"):
 
             try:
                 result = supabase.auth.sign_in_with_password({
@@ -194,25 +181,22 @@ if st.session_state.user is None:
         st.subheader("Create Your Account")
 
         name = st.text_input("Full Name", key="signup_name")
-
         new_email = st.text_input(
             "Email Address",
             key="signup_email"
         )
-
         new_password = st.text_input(
             "Create Password",
             type="password",
             key="signup_password"
         )
-
         confirm_password = st.text_input(
             "Confirm Password",
             type="password",
             key="confirm_password"
         )
 
-        if st.button("Create Account"):
+        if st.button("Create Account", key="signup_button"):
 
             if not name or not new_email or not new_password:
                 st.warning("Please fill in all fields.")
@@ -224,7 +208,6 @@ if st.session_state.user is None:
                 st.error("Password must contain at least 8 characters.")
 
             else:
-
                 try:
                     result = supabase.auth.sign_up({
                         "email": new_email,
@@ -250,26 +233,18 @@ if st.session_state.user is None:
                 except Exception:
                     st.error("Registration failed. Check your details.")
 
-
-# ---------------- LOGGED-IN APPLICATION ----------------
+# --------------------------------------------------
+# APPLICATION AFTER LOGIN
+# --------------------------------------------------
 
 else:
 
-    # TOP HEADER
+    col1, col2 = st.columns([4, 1])
 
-    st.markdown("""
-    <div class="hero">
-        <h1>🌱 SmartFarm</h1>
-        <p>Technology-driven tools designed to support smarter agriculture.</p>
-    </div>
-    """, unsafe_allow_html=True)
+    with col1:
+        st.success("You are logged in!")
 
-    header_col1, header_col2 = st.columns([4, 1])
-
-    with header_col1:
-        st.write("Welcome to your Smart Farming Dashboard")
-
-    with header_col2:
+    with col2:
         if st.button("Logout"):
             try:
                 supabase.auth.sign_out()
@@ -278,100 +253,51 @@ else:
                 st.session_state.page = "Dashboard"
                 st.rerun()
 
-    # ---------------- DASHBOARD ----------------
+    # ==============================================
+    # DASHBOARD
+    # ==============================================
 
     if st.session_state.page == "Dashboard":
 
-        st.subheader("Your Farming Dashboard")
+        st.title("Smart Agriculture Dashboard")
+        st.write("Select a feature to continue.")
 
-        st.write(
-            "Select a tool below to explore its features."
-        )
+        features = [
+            ("🌾 Crop Recommendation", "Crop Recommendation"),
+            ("🧪 Soil Analysis", "Soil Analysis"),
+            ("🌱 Fertilizer Guidance", "Fertilizer Guidance"),
+            ("🌤️ Weather Insights", "Weather Insights"),
+            ("🍃 Plant Disease Detection", "Plant Disease Detection"),
+            ("📈 Crop Market Prices", "Crop Market Prices")
+        ]
 
-        # FIRST ROW
+        for i in range(0, 6, 2):
 
-        col1, col2, col3 = st.columns(3)
+            col1, col2 = st.columns(2)
 
-        with col1:
-            st.markdown("""
-            <div class="feature-card">
-                <h3>🌾 Crop Recommendation</h3>
-                <p>Get suitable crop recommendations using soil nutrients and climate conditions.</p>
-                <p><b>AVAILABLE NOW</b></p>
-            </div>
-            """, unsafe_allow_html=True)
+            with col1:
+                title, page = features[i]
+                st.subheader(title)
 
-            if st.button("Open Crop Recommendation", key="crop_btn"):
-                open_page("Crop Recommendation")
+                if st.button(
+                    "Open " + page,
+                    key="feature_" + str(i)
+                ):
+                    open_page(page)
 
-        with col2:
-            st.markdown("""
-            <div class="feature-card">
-                <h3>🌱 Soil Analysis</h3>
-                <p>Understand nitrogen, phosphorus, potassium and soil pH values.</p>
-                <p><b>AVAILABLE NOW</b></p>
-            </div>
-            """, unsafe_allow_html=True)
+            with col2:
+                title, page = features[i + 1]
+                st.subheader(title)
 
-            if st.button("Open Soil Analysis", key="soil_btn"):
-                open_page("Soil Analysis")
+                if st.button(
+                    "Open " + page,
+                    key="feature_" + str(i + 1)
+                ):
+                    open_page(page)
 
-        with col3:
-            st.markdown("""
-            <div class="feature-card">
-                <h3>🧪 Fertilizer Guidance</h3>
-                <p>Explore fertilizer guidance based on soil nutrient requirements.</p>
-                <p><b>IN DEVELOPMENT</b></p>
-            </div>
-            """, unsafe_allow_html=True)
-
-            if st.button("Open Fertilizer Guidance", key="fert_btn"):
-                open_page("Fertilizer Guidance")
-
-        st.write("")
-
-        # SECOND ROW
-
-        col4, col5, col6 = st.columns(3)
-
-        with col4:
-            st.markdown("""
-            <div class="feature-card">
-                <h3>🌦️ Weather Insights</h3>
-                <p>Explore weather information to support agricultural planning.</p>
-                <p><b>IN DEVELOPMENT</b></p>
-            </div>
-            """, unsafe_allow_html=True)
-
-            if st.button("Open Weather Insights", key="weather_btn"):
-                open_page("Weather Insights")
-
-        with col5:
-            st.markdown("""
-            <div class="feature-card">
-                <h3>🍃 Plant Disease Detection</h3>
-                <p>Identify possible plant diseases using leaf images.</p>
-                <p><b>IN DEVELOPMENT</b></p>
-            </div>
-            """, unsafe_allow_html=True)
-
-            if st.button("Open Disease Detection", key="disease_btn"):
-                open_page("Plant Disease Detection")
-
-        with col6:
-            st.markdown("""
-            <div class="feature-card">
-                <h3>📈 Crop Market Prices</h3>
-                <p>Explore crop market price information.</p>
-                <p><b>IN DEVELOPMENT</b></p>
-            </div>
-            """, unsafe_allow_html=True)
-
-            if st.button("Open Market Prices", key="market_btn"):
-                open_page("Crop Market Prices")
-
-
-    # ---------------- CROP RECOMMENDATION PAGE ----------------
+    # ==============================================
+    # CROP RECOMMENDATION
+    # ==============================================
 
     elif st.session_state.page == "Crop Recommendation":
 
@@ -380,15 +306,10 @@ else:
 
         st.title("🌾 Crop Recommendation")
 
-        st.write(
-            "Enter your soil and weather details "
-            "to find a suitable crop."
-        )
+        st.write("Enter your soil and climate information.")
 
         N = st.number_input("Nitrogen (N)", 0, 200, 90)
-
         P = st.number_input("Phosphorus (P)", 0, 200, 42)
-
         K = st.number_input("Potassium (K)", 0, 250, 43)
 
         temperature = st.number_input(
@@ -399,9 +320,7 @@ else:
             "Humidity (%)", 0.0, 100.0, 80.0
         )
 
-        ph = st.number_input(
-            "Soil pH", 0.0, 14.0, 6.5
-        )
+        ph = st.number_input("Soil pH", 0.0, 14.0, 6.5)
 
         rainfall = st.number_input(
             "Rainfall (mm)", 0.0, 500.0, 200.0
@@ -429,252 +348,200 @@ else:
                 )
 
             except Exception as e:
-                st.error("Prediction failed.")
-                st.error(str(e))
+                st.error("Prediction failed: " + str(e))
 
-
-    # ---------------- SOIL ANALYSIS PAGE ----------------
+    # ==============================================
+    # SOIL ANALYSIS
+    # ==============================================
 
     elif st.session_state.page == "Soil Analysis":
 
         if st.button("← Back to Dashboard"):
             back_to_dashboard()
 
-        st.title("🌱 Soil Analysis")
+        st.title("🧪 Soil Analysis")
 
-        st.write(
-            "Enter your soil test values to understand "
-            "your soil's nutrient levels and pH."
-        )
+        st.write("Enter the values from your soil test report.")
 
-        N = st.number_input(
-            "Nitrogen (N)", 0, 200, 90, key="soil_n"
-        )
+        soil_n = st.number_input("Nitrogen (N)", 0, 200, 50)
+        soil_p = st.number_input("Phosphorus (P)", 0, 200, 40)
+        soil_k = st.number_input("Potassium (K)", 0, 250, 40)
+        soil_ph = st.number_input("Soil pH", 0.0, 14.0, 6.5)
 
-        P = st.number_input(
-            "Phosphorus (P)", 0, 200, 42, key="soil_p"
-        )
+        if st.button("Analyze Soil"):
 
-        K = st.number_input(
-            "Potassium (K)", 0, 250, 43, key="soil_k"
-        )
+            st.subheader("Soil Test Summary")
 
-        ph = st.number_input(
-            "Soil pH", 0.0, 14.0, 6.5, key="soil_ph"
-        )
+            col1, col2, col3 = st.columns(3)
 
-        if st.button("Analyse My Soil"):
+            col1.metric("Nitrogen", soil_n)
+            col2.metric("Phosphorus", soil_p)
+            col3.metric("Potassium", soil_k)
 
-            st.subheader("Your Soil Report")
+            st.metric("Soil pH", soil_ph)
 
-            c1, c2, c3 = st.columns(3)
-
-            c1.metric("Nitrogen", N)
-            c2.metric("Phosphorus", P)
-            c3.metric("Potassium", K)
-
-            st.markdown("### Nutrient Information")
-
-            st.write(
-                "**Nitrogen:** Supports leaf growth "
-                "and plant development."
-            )
-
-            st.write(
-                "**Phosphorus:** Supports root development, "
-                "flowering and fruit formation."
-            )
-
-            st.write(
-                "**Potassium:** Helps regulate water and "
-                "supports overall plant health."
-            )
-
-            st.markdown("### Soil pH Result")
-
-            st.metric("Soil pH", ph)
-
-            if ph < 5.5:
-                st.warning(
-                    "Your soil is acidic. Nutrient availability "
-                    "may be affected."
-                )
-
-            elif ph <= 7.5:
-                st.success(
-                    "Your soil pH is near neutral, a range "
-                    "suitable for many crops."
-                )
-
+            if soil_ph < 5.5:
+                st.warning("Your soil is acidic.")
+            elif soil_ph <= 7.5:
+                st.success("Your soil pH is near neutral.")
             else:
-                st.warning(
-                    "Your soil is alkaline. Some nutrients "
-                    "may be less available to plants."
-                )
+                st.warning("Your soil is alkaline.")
 
             st.info(
-                "NPK interpretation depends on laboratory units "
-                "and local soil standards. Consult a soil test "
-                "report for precise fertility recommendations."
+                "NPK values are displayed as entered. "
+                "Their low, medium or high status depends on "
+                "the units and interpretation in your soil report."
             )
 
+    # ==============================================
+    # FERTILIZER GUIDANCE
+    # ==============================================
 
-    # ---------------- FERTILIZER GUIDANCE PAGE ----------------
+    elif st.session_state.page == "Fertilizer Guidance":
 
-    
-elif st.session_state.page == "Fertilizer Guidance":
+        if st.button("← Back to Dashboard"):
+            back_to_dashboard()
 
-    if st.button("← Back to Dashboard"):
-        back_to_dashboard()
+        st.title("🌱 Fertilizer Guidance")
 
-    st.title("Fertilizer Guidance")
-    st.write(
-        "Get crop-specific fertilizer guidance "
-        "using your soil test results."
-    )
-
-    crop = st.selectbox(
-        "Select Your Crop",
-        [
-            "Rice", "Wheat", "Maize", "Cotton",
-            "Sugarcane", "Groundnut", "Tomato",
-            "Potato", "Chickpea", "Other"
-        ]
-    )
-
-    st.subheader("Soil Test Results")
-
-    st.caption(
-        "Select the nutrient status shown in your soil "
-        "test report. Do not guess these values."
-    )
-
-    nitrogen = st.selectbox(
-        "Nitrogen (N)",
-        ["Low", "Medium", "High"]
-    )
-
-    phosphorus = st.selectbox(
-        "Phosphorus (P)",
-        ["Low", "Medium", "High"]
-    )
-
-    potassium = st.selectbox(
-        "Potassium (K)",
-        ["Low", "Medium", "High"]
-    )
-
-    crop_needs = {
-        "Rice": "Nitrogen management is especially important.",
-        "Wheat": "Nitrogen and phosphorus support crop growth.",
-        "Maize": "Nitrogen management is important for growth.",
-        "Cotton": "Balanced nutrition supports plant and boll development.",
-        "Sugarcane": "Nitrogen and potassium are important nutrients.",
-        "Groundnut": "Phosphorus and calcium are important; avoid excessive nitrogen.",
-        "Tomato": "Balanced nutrition and potassium are important.",
-        "Potato": "Potassium and balanced nitrogen are important.",
-        "Chickpea": "Avoid excessive nitrogen; phosphorus is important.",
-        "Other": "Use crop-specific recommendations from your local agricultural office."
-    }
-
-    fertilizer_sources = {
-        "Nitrogen": "Urea or other approved nitrogen fertilizers",
-        "Phosphorus": "DAP or Single Super Phosphate (SSP)",
-        "Potassium": "Muriate of Potash (MOP)"
-    }
-
-    if st.button("Generate Fertilizer Guidance"):
-
-        st.subheader("Your Fertilizer Guidance")
-
-        st.success(f"Selected crop: {crop}")
-
-        st.info(crop_needs[crop])
-
-        deficiencies = []
-
-        if nitrogen == "Low":
-            deficiencies.append(
-                ("Nitrogen", fertilizer_sources["Nitrogen"])
-            )
-
-        if phosphorus == "Low":
-            deficiencies.append(
-                ("Phosphorus", fertilizer_sources["Phosphorus"])
-            )
-
-        if potassium == "Low":
-            deficiencies.append(
-                ("Potassium", fertilizer_sources["Potassium"])
-            )
-
-        if deficiencies:
-
-            st.warning("Nutrients marked low in your soil report:")
-
-            for nutrient, source in deficiencies:
-                st.write(f"**{nutrient}:** {source}")
-
-        else:
-            st.success(
-                "No low nutrient levels were selected. "
-                "Maintain balanced soil nutrition."
-            )
-
-        st.subheader("Application Guidance")
-
-        st.write("""
-        - Follow the fertilizer dose recommended by your
-          soil-testing laboratory.
-        - Apply fertilizers at the crop-appropriate growth stages.
-        - Split nitrogen applications where recommended.
-        - Avoid excessive fertilizer application.
-        - Consider soil pH, irrigation and local crop conditions.
-        """)
-
-        st.caption(
-            "Educational guidance only. Exact fertilizer "
-            "quantities and application schedules require "
-            "soil-test units, crop variety, location and growth stage."
+        st.write(
+            "Get general fertilizer guidance based on "
+            "your selected crop and soil test."
         )
 
+        crop = st.selectbox(
+            "Select Your Crop",
+            [
+                "Rice", "Wheat", "Maize", "Cotton",
+                "Sugarcane", "Groundnut", "Tomato",
+                "Potato", "Chickpea", "Other"
+            ]
+        )
 
+        st.subheader("Soil Nutrient Status")
 
-    # ---------------- WEATHER INSIGHTS PAGE ----------------
+        nitrogen = st.selectbox(
+            "Nitrogen (N)", ["Low", "Medium", "High"]
+        )
+
+        phosphorus = st.selectbox(
+            "Phosphorus (P)", ["Low", "Medium", "High"]
+        )
+
+        potassium = st.selectbox(
+            "Potassium (K)", ["Low", "Medium", "High"]
+        )
+
+        crop_needs = {
+            "Rice": "Nitrogen management is important for rice.",
+            "Wheat": "Balanced nitrogen and phosphorus support wheat growth.",
+            "Maize": "Nitrogen is important for maize growth.",
+            "Cotton": "Balanced nutrition supports cotton development.",
+            "Sugarcane": "Nitrogen and potassium are important nutrients.",
+            "Groundnut": "Phosphorus and calcium are important. Avoid excessive nitrogen.",
+            "Tomato": "Balanced nutrition and potassium are important.",
+            "Potato": "Potassium and balanced nitrogen are important.",
+            "Chickpea": "Avoid excessive nitrogen; phosphorus is important.",
+            "Other": "Use crop-specific guidance from your agricultural expert."
+        }
+
+        sources = {
+            "Nitrogen": "Urea or another approved nitrogen fertilizer",
+            "Phosphorus": "DAP or Single Super Phosphate (SSP)",
+            "Potassium": "Muriate of Potash (MOP)"
+        }
+
+        if st.button("Generate Fertilizer Guidance"):
+
+            st.subheader("Your Fertilizer Guidance")
+
+            st.success("Selected crop: " + crop)
+            st.info(crop_needs[crop])
+
+            deficiencies = []
+
+            if nitrogen == "Low":
+                deficiencies.append(
+                    ("Nitrogen", sources["Nitrogen"])
+                )
+
+            if phosphorus == "Low":
+                deficiencies.append(
+                    ("Phosphorus", sources["Phosphorus"])
+                )
+
+            if potassium == "Low":
+                deficiencies.append(
+                    ("Potassium", sources["Potassium"])
+                )
+
+            if deficiencies:
+
+                st.warning("Nutrients marked low:")
+
+                for nutrient, source in deficiencies:
+                    st.write(
+                        "**" + nutrient + ":** " + source
+                    )
+
+            else:
+                st.success(
+                    "No low nutrient levels were selected."
+                )
+
+            st.subheader("Application Guidance")
+
+            st.write("""
+            - Follow the dose recommended by your soil-testing laboratory.
+            - Apply fertilizer at the appropriate crop growth stages.
+            - Split nitrogen applications where recommended.
+            - Avoid excessive fertilizer application.
+            - Consider soil pH, crop variety and local conditions.
+            """)
+
+            st.caption(
+                "Educational guidance only. Exact fertilizer quantities "
+                "require soil-test units, crop variety, location and "
+                "growth stage."
+            )
+
+    # ==============================================
+    # WEATHER INSIGHTS
+    # ==============================================
 
     elif st.session_state.page == "Weather Insights":
 
         if st.button("← Back to Dashboard"):
             back_to_dashboard()
 
-        st.title("🌦️ Weather Insights")
+        st.title("🌤️ Weather Insights")
 
         st.write(
-            "Weather information can help farmers plan "
-            "irrigation, sowing and harvesting."
+            "This section will provide local weather information "
+            "to support farming decisions."
         )
 
         location = st.text_input(
-            "Enter your village, town or city",
-            placeholder="Example: Hyderabad"
+            "Enter your village or city"
         )
 
-        if st.button("Check Weather"):
+        st.info(
+            "Live weather service integration is not yet connected. "
+            "No live forecast is being displayed."
+        )
 
-            if location.strip():
-                st.info(
-                    f"Selected location: {location}"
-                )
+        st.write("Weather information useful for farming:")
+        st.write("""
+        - Temperature
+        - Rainfall forecast
+        - Humidity
+        - Wind conditions
+        - Irrigation planning
+        """)
 
-                st.warning(
-                    "Live weather data integration is "
-                    "under development."
-                )
-            else:
-                st.warning("Please enter a location.")
-
-
-    # ---------------- PLANT DISEASE DETECTION PAGE ----------------
+    # ==============================================
+    # PLANT DISEASE DETECTION
+    # ==============================================
 
     elif st.session_state.page == "Plant Disease Detection":
 
@@ -684,31 +551,34 @@ elif st.session_state.page == "Fertilizer Guidance":
         st.title("🍃 Plant Disease Detection")
 
         st.write(
-            "Upload a clear image of a plant leaf "
-            "to prepare it for disease detection."
+            "Upload a clear image of a plant leaf."
         )
 
-        uploaded_file = st.file_uploader(
+        uploaded_image = st.file_uploader(
             "Upload Leaf Image",
             type=["jpg", "jpeg", "png"]
         )
 
-        if uploaded_file is not None:
+        if uploaded_image is not None:
 
             st.image(
-                uploaded_file,
-                caption="Uploaded Leaf Image",
+                uploaded_image,
+                caption="Uploaded Plant Image",
                 use_container_width=True
             )
 
-            st.warning(
-                "The disease detection model is still "
-                "under development. No diagnosis is "
-                "being generated yet."
+            st.info(
+                "Image uploaded successfully. An image classification "
+                "model must be connected before this application can "
+                "identify diseases."
             )
 
+        else:
+            st.warning("Please upload a plant leaf image.")
 
-    # ---------------- CROP MARKET PRICES PAGE ----------------
+    # ==============================================
+    # CROP MARKET PRICES
+    # ==============================================
 
     elif st.session_state.page == "Crop Market Prices":
 
@@ -718,39 +588,53 @@ elif st.session_state.page == "Fertilizer Guidance":
         st.title("📈 Crop Market Prices")
 
         st.write(
-            "Explore agricultural market prices "
-            "for different crops."
+            "Enter a crop and market to prepare a price record."
         )
 
         crop = st.selectbox(
             "Select Crop",
             [
                 "Rice", "Wheat", "Maize", "Cotton",
-                "Groundnut", "Sugarcane", "Tomato",
-                "Onion", "Potato", "Chilli"
+                "Groundnut", "Tomato", "Potato",
+                "Chickpea", "Sugarcane"
             ]
         )
 
-        location = st.text_input(
-            "Enter Market Location",
-            placeholder="Example: Hyderabad"
+        market = st.text_input(
+            "Enter Market Name"
         )
 
-        if st.button("View Market Prices"):
+        price = st.number_input(
+            "Enter price per quintal (₹)",
+            min_value=0.0,
+            value=0.0
+        )
 
-            if location.strip():
-                st.info(
-                    f"Selected crop: {crop}"
-                )
+        if st.button("Calculate Crop Value"):
 
-                st.info(
-                    f"Selected market: {location}"
-                )
+            if not market:
+                st.warning("Please enter a market name.")
 
-                st.warning(
-                    "Live market price integration is "
-                    "under development."
-                )
+            elif price <= 0:
+                st.warning("Please enter a valid price.")
 
             else:
-                st.warning("Please enter a market location.")
+                st.success("Crop: " + crop)
+                st.write("Market: " + market)
+                st.metric("Entered Price", f"₹{price:,.2f} / quintal")
+
+                st.info(
+                    "This is a user-entered price, not a live market quote. "
+                    "A live market data connection is required for current prices."
+                )
+
+    # ==============================================
+    # INVALID PAGE
+    # ==============================================
+
+    else:
+
+        st.error("Page not found.")
+
+        if st.button("Return to Dashboard"):
+            back_to_dashboard()
