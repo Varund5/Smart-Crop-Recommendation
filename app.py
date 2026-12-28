@@ -2,11 +2,14 @@
 import streamlit as st
 import pandas as pd
 import joblib
+import json
+from urllib.request import urlopen
+from urllib.parse import urlencode
 from supabase import create_client
 
-# --------------------------------------------------
+# ==================================================
 # PAGE CONFIGURATION
-# --------------------------------------------------
+# ==================================================
 
 st.set_page_config(
     page_title="Smart Crop Recommendation",
@@ -14,17 +17,124 @@ st.set_page_config(
     layout="wide"
 )
 
-# --------------------------------------------------
+# ==================================================
+# WEATHER API FUNCTIONS
+# ==================================================
+
+@st.cache_data(ttl=1800)
+def search_city(city, country):
+
+    params = {
+        "name": city,
+        "count": 5,
+        "language": "en",
+        "format": "json"
+    }
+
+    url = (
+        "https://geocoding-api.open-meteo.com/v1/search?"
+        + urlencode(params)
+    )
+
+    with urlopen(url, timeout=15) as response:
+        data = json.loads(response.read().decode("utf-8"))
+
+    results = data.get("results", [])
+
+    if country:
+        filtered = [
+            item for item in results
+            if country.lower() in item.get("country", "").lower()
+        ]
+
+        if filtered:
+            results = filtered
+
+    return results
+
+
+@st.cache_data(ttl=1800)
+def get_weather(latitude, longitude):
+
+    params = {
+        "latitude": latitude,
+        "longitude": longitude,
+        "current": (
+            "temperature_2m,"
+            "relative_humidity_2m,"
+            "apparent_temperature,"
+            "precipitation,"
+            "weather_code,"
+            "wind_speed_10m"
+        ),
+        "daily": (
+            "weather_code,"
+            "temperature_2m_max,"
+            "temperature_2m_min,"
+            "precipitation_probability_max,"
+            "precipitation_sum,"
+            "wind_speed_10m_max"
+        ),
+        "timezone": "auto",
+        "forecast_days": 7
+    }
+
+    url = (
+        "https://api.open-meteo.com/v1/forecast?"
+        + urlencode(params)
+    )
+
+    with urlopen(url, timeout=20) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def weather_description(code):
+
+    descriptions = {
+        0: "Clear sky",
+        1: "Mainly clear",
+        2: "Partly cloudy",
+        3: "Overcast",
+        45: "Fog",
+        48: "Depositing rime fog",
+        51: "Light drizzle",
+        53: "Moderate drizzle",
+        55: "Dense drizzle",
+        56: "Freezing drizzle",
+        57: "Heavy freezing drizzle",
+        61: "Slight rain",
+        63: "Moderate rain",
+        65: "Heavy rain",
+        66: "Freezing rain",
+        67: "Heavy freezing rain",
+        71: "Slight snowfall",
+        73: "Moderate snowfall",
+        75: "Heavy snowfall",
+        77: "Snow grains",
+        80: "Slight rain showers",
+        81: "Moderate rain showers",
+        82: "Violent rain showers",
+        85: "Slight snow showers",
+        86: "Heavy snow showers",
+        95: "Thunderstorm",
+        96: "Thunderstorm with hail",
+        99: "Thunderstorm with heavy hail"
+    }
+
+    return descriptions.get(code, "Weather information unavailable")
+
+
+# ==================================================
 # DESIGN AND BACKGROUND
-# --------------------------------------------------
+# ==================================================
 
 st.markdown("""
 <style>
+
 .stApp {
     background: transparent !important;
 }
 
-/* Background video */
 video.farm-background {
     position: fixed;
     top: 0;
@@ -44,14 +154,12 @@ video.farm-background {
     pointer-events: none;
 }
 
-/* General text */
 h1, h2, h3, h4, p, label,
 .stMarkdown, .stMarkdown p,
 .stMarkdown li, .stMarkdown strong {
     color: white !important;
 }
 
-/* Hero section */
 .hero {
     text-align: center;
     padding: 30px;
@@ -69,7 +177,6 @@ h1, h2, h3, h4, p, label,
     color: white !important;
 }
 
-/* Buttons */
 div.stButton > button {
     background-color: #238636;
     color: white !important;
@@ -89,7 +196,8 @@ div.stButton > button:hover {
     color: white !important;
 }
 
-/* Alert boxes: black background, white text */
+/* BLACK ALERT BOXES AND WHITE TEXT */
+
 div[data-testid="stAlert"] {
     background-color: #000000 !important;
     border: 1px solid #777777 !important;
@@ -103,7 +211,8 @@ div[data-testid="stAlert"] strong {
     color: #ffffff !important;
 }
 
-/* Metric cards */
+/* METRIC CARDS */
+
 div[data-testid="stMetric"] {
     background-color: rgba(0, 0, 0, 0.85);
     padding: 15px;
@@ -116,7 +225,8 @@ div[data-testid="stMetric"] p {
     color: white !important;
 }
 
-/* Input labels */
+/* INPUTS */
+
 .stTextInput label,
 .stNumberInput label,
 .stSelectbox label,
@@ -124,51 +234,50 @@ div[data-testid="stMetric"] p {
     color: white !important;
 }
 
-/* Input fields */
 .stTextInput input,
 .stNumberInput input {
     color: black !important;
     background-color: white !important;
 }
 
-/* Select boxes */
 .stSelectbox div[data-baseweb="select"] {
     color: black !important;
 }
 
-/* Dataframes */
-.stDataFrame {
-    background-color: white !important;
-}
-
-/* Captions */
 .stCaption, .stCaption p {
     color: white !important;
 }
+
 </style>
 
 <video class="farm-background" autoplay muted loop playsinline>
 <source src="https://raw.githubusercontent.com/Varund5/Smart-Crop-Recommendation/main/crop.mp4" type="video/mp4">
 </video>
+
 <div class="farm-overlay"></div>
 """, unsafe_allow_html=True)
 
-# --------------------------------------------------
+
+# ==================================================
 # SUPABASE CONNECTION
-# --------------------------------------------------
+# ==================================================
 
 try:
+
     supabase = create_client(
         st.secrets["SUPABASE_URL"],
         st.secrets["SUPABASE_KEY"]
     )
+
 except Exception:
+
     st.error("Supabase connection failed. Check Streamlit Secrets.")
     st.stop()
 
-# --------------------------------------------------
+
+# ==================================================
 # SESSION STATE
-# --------------------------------------------------
+# ==================================================
 
 if "user" not in st.session_state:
     st.session_state.user = None
@@ -178,17 +287,19 @@ if "page" not in st.session_state:
 
 
 def open_page(page_name):
+
     st.session_state.page = page_name
     st.rerun()
 
 
 def back_to_dashboard():
+
     open_page("Dashboard")
 
 
-# --------------------------------------------------
+# ==================================================
 # MAIN HEADING
-# --------------------------------------------------
+# ==================================================
 
 st.markdown("""
 <div class="hero">
@@ -198,9 +309,10 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-# --------------------------------------------------
+
+# ==================================================
 # LOGIN AND REGISTRATION
-# --------------------------------------------------
+# ==================================================
 
 if st.session_state.user is None:
 
@@ -211,6 +323,7 @@ if st.session_state.user is None:
         st.subheader("Welcome Back")
 
         email = st.text_input("Email", key="login_email")
+
         password = st.text_input(
             "Password",
             type="password",
@@ -220,6 +333,7 @@ if st.session_state.user is None:
         if st.button("Login", key="login_button"):
 
             try:
+
                 result = supabase.auth.sign_in_with_password({
                     "email": email,
                     "password": password
@@ -227,10 +341,12 @@ if st.session_state.user is None:
 
                 st.session_state.user = result.user
                 st.session_state.page = "Dashboard"
+
                 st.success("Login successful!")
                 st.rerun()
 
             except Exception:
+
                 st.error("Invalid email or password.")
 
     with signup_tab:
@@ -259,16 +375,21 @@ if st.session_state.user is None:
         if st.button("Create Account", key="signup_button"):
 
             if not name or not new_email or not new_password:
+
                 st.warning("Please fill in all fields.")
 
             elif new_password != confirm_password:
+
                 st.error("Passwords do not match.")
 
             elif len(new_password) < 8:
+
                 st.error("Password must contain at least 8 characters.")
 
             else:
+
                 try:
+
                     result = supabase.auth.sign_up({
                         "email": new_email,
                         "password": new_password,
@@ -280,22 +401,28 @@ if st.session_state.user is None:
                     })
 
                     if result.session:
+
                         st.session_state.user = result.user
                         st.session_state.page = "Dashboard"
+
                         st.success("Account created successfully!")
                         st.rerun()
+
                     else:
+
                         st.success(
                             "Registration successful! "
                             "Verify your email and then log in."
                         )
 
                 except Exception:
+
                     st.error("Registration failed. Check your details.")
 
-# --------------------------------------------------
+
+# ==================================================
 # APPLICATION AFTER LOGIN
-# --------------------------------------------------
+# ==================================================
 
 else:
 
@@ -305,21 +432,27 @@ else:
         st.success("You are logged in!")
 
     with col2:
+
         if st.button("Logout"):
+
             try:
                 supabase.auth.sign_out()
+
             finally:
+
                 st.session_state.user = None
                 st.session_state.page = "Dashboard"
                 st.rerun()
 
-    # ==============================================
+
+    # ==================================================
     # DASHBOARD
-    # ==============================================
+    # ==================================================
 
     if st.session_state.page == "Dashboard":
 
         st.title("Smart Agriculture Dashboard")
+
         st.write("Select a feature to continue.")
 
         features = [
@@ -336,22 +469,35 @@ else:
             col1, col2 = st.columns(2)
 
             with col1:
+
                 title, page = features[i]
+
                 st.subheader(title)
 
-                if st.button("Open " + page, key="feature_" + str(i)):
+                if st.button(
+                    "Open " + page,
+                    key="feature_" + str(i)
+                ):
+
                     open_page(page)
 
             with col2:
+
                 title, page = features[i + 1]
+
                 st.subheader(title)
 
-                if st.button("Open " + page, key="feature_" + str(i + 1)):
+                if st.button(
+                    "Open " + page,
+                    key="feature_" + str(i + 1)
+                ):
+
                     open_page(page)
 
-    # ==============================================
+
+    # ==================================================
     # CROP RECOMMENDATION
-    # ==============================================
+    # ==================================================
 
     elif st.session_state.page == "Crop Recommendation":
 
@@ -383,6 +529,7 @@ else:
         if st.button("Recommend Crop"):
 
             try:
+
                 model = joblib.load("crop_recommendation_model.pkl")
 
                 input_data = pd.DataFrame([{
@@ -402,11 +549,13 @@ else:
                 )
 
             except Exception as e:
+
                 st.error("Prediction failed: " + str(e))
 
-    # ==============================================
+
+    # ==================================================
     # SOIL ANALYSIS
-    # ==============================================
+    # ==================================================
 
     elif st.session_state.page == "Soil Analysis":
 
@@ -435,21 +584,26 @@ else:
             st.metric("Soil pH", soil_ph)
 
             if soil_ph < 5.5:
+
                 st.warning("Your soil is acidic.")
+
             elif soil_ph <= 7.5:
+
                 st.success("Your soil pH is near neutral.")
+
             else:
+
                 st.warning("Your soil is alkaline.")
 
             st.info(
-                "NPK values are displayed as entered. "
-                "Their low, medium or high status depends on "
-                "the units and interpretation in your soil report."
+                "NPK values are displayed as entered. Their status "
+                "depends on the units and interpretation in your soil report."
             )
 
-    # ==============================================
+
+    # ==================================================
     # FERTILIZER GUIDANCE
-    # ==============================================
+    # ==================================================
 
     elif st.session_state.page == "Fertilizer Guidance":
 
@@ -510,6 +664,7 @@ else:
             st.subheader("Your Fertilizer Guidance")
 
             st.success("Selected crop: " + crop)
+
             st.info(crop_needs[crop])
 
             deficiencies = []
@@ -534,11 +689,13 @@ else:
                 st.warning("Nutrients marked low:")
 
                 for nutrient, source in deficiencies:
+
                     st.write(
                         "**" + nutrient + ":** " + source
                     )
 
             else:
+
                 st.success(
                     "No low nutrient levels were selected."
                 )
@@ -555,13 +712,13 @@ else:
 
             st.caption(
                 "Educational guidance only. Exact fertilizer quantities "
-                "require soil-test units, crop variety, location and "
-                "growth stage."
+                "require soil-test units, crop variety, location and growth stage."
             )
 
-    # ==============================================
-    # WEATHER INSIGHTS
-    # ==============================================
+
+    # ==================================================
+    # WEATHER INSIGHTS - LIVE WEATHER
+    # ==================================================
 
     elif st.session_state.page == "Weather Insights":
 
@@ -571,32 +728,215 @@ else:
         st.title("🌤️ Weather Insights")
 
         st.write(
-            "This section will provide local weather information "
-            "to support farming decisions."
+            "Check current weather and a 7-day forecast "
+            "for your farming location."
         )
 
-        location = st.text_input(
-            "Enter your village or city"
-        )
+        st.subheader("Enter Your Location")
 
-        st.info(
-            "Live weather service integration is not yet connected. "
-            "No live forecast is being displayed."
-        )
+        col1, col2 = st.columns(2)
 
-        st.write("Weather information useful for farming:")
+        with col1:
 
-        st.write("""
-        - Temperature
-        - Rainfall forecast
-        - Humidity
-        - Wind conditions
-        - Irrigation planning
-        """)
+            city = st.text_input(
+                "City or Village",
+                value="Hyderabad",
+                key="weather_city"
+            )
 
-    # ==============================================
+        with col2:
+
+            country = st.text_input(
+                "Country",
+                value="India",
+                key="weather_country"
+            )
+
+        if st.button("Get Live Weather"):
+
+            if not city.strip():
+
+                st.warning("Please enter a city or village name.")
+
+            else:
+
+                try:
+
+                    with st.spinner("Finding your location..."):
+
+                        locations = search_city(
+                            city.strip(),
+                            country.strip()
+                        )
+
+                    if not locations:
+
+                        st.error(
+                            "Location not found. Check the spelling "
+                            "or try another nearby city."
+                        )
+
+                    else:
+
+                        # Use the best matching location
+                        selected_location = locations[0]
+
+                        latitude = selected_location["latitude"]
+                        longitude = selected_location["longitude"]
+
+                        location_name = selected_location["name"]
+                        location_country = selected_location.get(
+                            "country", ""
+                        )
+
+                        st.success(
+                            "Location found: "
+                            + location_name
+                            + ", "
+                            + location_country
+                        )
+
+                        with st.spinner("Fetching live weather..."):
+
+                            weather = get_weather(
+                                latitude,
+                                longitude
+                            )
+
+                        current = weather["current"]
+
+                        st.subheader("Current Weather")
+
+                        st.caption(
+                            "Updated: " + current["time"]
+                        )
+
+                        code = current["weather_code"]
+
+                        st.markdown(
+                            "### " + weather_description(code)
+                        )
+
+                        col1, col2, col3 = st.columns(3)
+
+                        col1.metric(
+                            "Temperature",
+                            str(current["temperature_2m"]) + " °C"
+                        )
+
+                        col2.metric(
+                            "Feels Like",
+                            str(current["apparent_temperature"]) + " °C"
+                        )
+
+                        col3.metric(
+                            "Humidity",
+                            str(current["relative_humidity_2m"]) + " %"
+                        )
+
+                        col4, col5, col6 = st.columns(3)
+
+                        col4.metric(
+                            "Wind Speed",
+                            str(current["wind_speed_10m"]) + " km/h"
+                        )
+
+                        col5.metric(
+                            "Precipitation",
+                            str(current["precipitation"]) + " mm"
+                        )
+
+                        col6.metric(
+                            "Weather",
+                            weather_description(code)
+                        )
+
+                        # 7 DAY FORECAST
+
+                        st.subheader("7-Day Weather Forecast")
+
+                        daily = weather["daily"]
+
+                        forecast_df = pd.DataFrame({
+                            "Date": daily["time"],
+                            "Weather": [
+                                weather_description(c)
+                                for c in daily["weather_code"]
+                            ],
+                            "Max Temperature (°C)": daily[
+                                "temperature_2m_max"
+                            ],
+                            "Min Temperature (°C)": daily[
+                                "temperature_2m_min"
+                            ],
+                            "Rain Probability (%)": daily[
+                                "precipitation_probability_max"
+                            ],
+                            "Rainfall (mm)": daily[
+                                "precipitation_sum"
+                            ],
+                            "Max Wind (km/h)": daily[
+                                "wind_speed_10m_max"
+                            ]
+                        })
+
+                        st.dataframe(
+                            forecast_df,
+                            use_container_width=True,
+                            hide_index=True
+                        )
+
+                        st.subheader("Farming Weather Information")
+
+                        rain_today = daily["precipitation_sum"][0]
+                        max_temp = daily["temperature_2m_max"][0]
+
+                        if rain_today >= 5:
+
+                            st.info(
+                                "Rain is forecast for today. "
+                                "Check field drainage and avoid unnecessary irrigation."
+                            )
+
+                        else:
+
+                            st.info(
+                                "Significant rainfall is not forecast "
+                                "for today. Check soil moisture before irrigation."
+                            )
+
+                        if max_temp >= 35:
+
+                            st.warning(
+                                "High temperatures are forecast. "
+                                "Monitor crop water stress."
+                            )
+
+                        else:
+
+                            st.success(
+                                "No high-temperature warning from today's "
+                                "forecast threshold."
+                            )
+
+                        st.caption(
+                            "Weather data provided by Open-Meteo. "
+                            "Forecasts are estimates, not agricultural guarantees."
+                        )
+
+                except Exception as e:
+
+                    st.error(
+                        "Unable to fetch weather data. "
+                        "Check your internet connection and try again."
+                    )
+
+                    st.caption(str(e))
+
+
+    # ==================================================
     # PLANT DISEASE DETECTION
-    # ==============================================
+    # ==================================================
 
     elif st.session_state.page == "Plant Disease Detection":
 
@@ -623,17 +963,19 @@ else:
             )
 
             st.info(
-                "Image uploaded successfully. An image classification "
-                "model must be connected before this application can "
-                "identify diseases."
+                "Image uploaded successfully. A trained image "
+                "classification model must be connected before "
+                "disease identification is available."
             )
 
         else:
+
             st.warning("Please upload a plant leaf image.")
 
-    # ==============================================
+
+    # ==================================================
     # CROP MARKET PRICES
-    # ==============================================
+    # ==================================================
 
     elif st.session_state.page == "Crop Market Prices":
 
@@ -666,13 +1008,17 @@ else:
         if st.button("Calculate Crop Value"):
 
             if not market:
+
                 st.warning("Please enter a market name.")
 
             elif price <= 0:
+
                 st.warning("Please enter a valid price.")
 
             else:
+
                 st.success("Crop: " + crop)
+
                 st.write("Market: " + market)
 
                 st.metric(
@@ -685,9 +1031,10 @@ else:
                     "A live market data connection is required for current prices."
                 )
 
-    # ==============================================
+
+    # ==================================================
     # INVALID PAGE
-    # ==============================================
+    # ==================================================
 
     else:
 
