@@ -521,51 +521,123 @@ else:
 
     # ---------------- FERTILIZER GUIDANCE PAGE ----------------
 
-    elif st.session_state.page == "Fertilizer Guidance":
+    
+elif st.session_state.page == "Fertilizer Guidance":
 
-        if st.button("← Back to Dashboard"):
-            back_to_dashboard()
+    if st.button("← Back to Dashboard"):
+        back_to_dashboard()
 
-        st.title("🧪 Fertilizer Guidance")
+    st.title("Fertilizer Guidance")
+    st.write(
+        "Get crop-specific fertilizer guidance "
+        "using your soil test results."
+    )
 
-        st.write(
-            "Explore fertilizer requirements based on "
-            "your crop and soil test."
-        )
+    crop = st.selectbox(
+        "Select Your Crop",
+        [
+            "Rice", "Wheat", "Maize", "Cotton",
+            "Sugarcane", "Groundnut", "Tomato",
+            "Potato", "Chickpea", "Other"
+        ]
+    )
 
-        crop = st.selectbox(
-            "Select Your Crop",
-            [
-                "Rice", "Wheat", "Maize", "Cotton",
-                "Sugarcane", "Groundnut", "Tomato",
-                "Potato", "Chickpea", "Other"
-            ]
-        )
+    st.subheader("Soil Test Results")
 
-        soil_n = st.number_input(
-            "Nitrogen value", 0, 200, 50
-        )
+    st.caption(
+        "Select the nutrient status shown in your soil "
+        "test report. Do not guess these values."
+    )
 
-        soil_p = st.number_input(
-            "Phosphorus value", 0, 200, 40
-        )
+    nitrogen = st.selectbox(
+        "Nitrogen (N)",
+        ["Low", "Medium", "High"]
+    )
 
-        soil_k = st.number_input(
-            "Potassium value", 0, 250, 40
-        )
+    phosphorus = st.selectbox(
+        "Phosphorus (P)",
+        ["Low", "Medium", "High"]
+    )
 
-        if st.button("Check Fertilizer Requirements"):
+    potassium = st.selectbox(
+        "Potassium (K)",
+        ["Low", "Medium", "High"]
+    )
 
-            st.info(
-                f"Crop selected: {crop}"
+    crop_needs = {
+        "Rice": "Nitrogen management is especially important.",
+        "Wheat": "Nitrogen and phosphorus support crop growth.",
+        "Maize": "Nitrogen management is important for growth.",
+        "Cotton": "Balanced nutrition supports plant and boll development.",
+        "Sugarcane": "Nitrogen and potassium are important nutrients.",
+        "Groundnut": "Phosphorus and calcium are important; avoid excessive nitrogen.",
+        "Tomato": "Balanced nutrition and potassium are important.",
+        "Potato": "Potassium and balanced nitrogen are important.",
+        "Chickpea": "Avoid excessive nitrogen; phosphorus is important.",
+        "Other": "Use crop-specific recommendations from your local agricultural office."
+    }
+
+    fertilizer_sources = {
+        "Nitrogen": "Urea or other approved nitrogen fertilizers",
+        "Phosphorus": "DAP or Single Super Phosphate (SSP)",
+        "Potassium": "Muriate of Potash (MOP)"
+    }
+
+    if st.button("Generate Fertilizer Guidance"):
+
+        st.subheader("Your Fertilizer Guidance")
+
+        st.success(f"Selected crop: {crop}")
+
+        st.info(crop_needs[crop])
+
+        deficiencies = []
+
+        if nitrogen == "Low":
+            deficiencies.append(
+                ("Nitrogen", fertilizer_sources["Nitrogen"])
             )
 
-            st.warning(
-                "The fertilizer recommendation engine is "
-                "under development. Exact fertilizer type and "
-                "dosage require crop-specific local soil-test "
-                "interpretation."
+        if phosphorus == "Low":
+            deficiencies.append(
+                ("Phosphorus", fertilizer_sources["Phosphorus"])
             )
+
+        if potassium == "Low":
+            deficiencies.append(
+                ("Potassium", fertilizer_sources["Potassium"])
+            )
+
+        if deficiencies:
+
+            st.warning("Nutrients marked low in your soil report:")
+
+            for nutrient, source in deficiencies:
+                st.write(f"**{nutrient}:** {source}")
+
+        else:
+            st.success(
+                "No low nutrient levels were selected. "
+                "Maintain balanced soil nutrition."
+            )
+
+        st.subheader("Application Guidance")
+
+        st.write("""
+        - Follow the fertilizer dose recommended by your
+          soil-testing laboratory.
+        - Apply fertilizers at the crop-appropriate growth stages.
+        - Split nitrogen applications where recommended.
+        - Avoid excessive fertilizer application.
+        - Consider soil pH, irrigation and local crop conditions.
+        """)
+
+        st.caption(
+            "Educational guidance only. Exact fertilizer "
+            "quantities and application schedules require "
+            "soil-test units, crop variety, location and growth stage."
+        )
+
 
 
     # ---------------- WEATHER INSIGHTS PAGE ----------------
